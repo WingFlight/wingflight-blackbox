@@ -1,3 +1,7 @@
+# 0.0.46
+
+Version bump for release alignment; no blackbox-relevant changes this cycle.
+
 # 0.0.45
 
 Version bump for release alignment; no blackbox-relevant changes this cycle.
