@@ -244,6 +244,9 @@ var
     // are reserved-but-unrenumbered (-> UNUSED), BOXGOVERNOR (bit 27) is now a
     // real throttle-range governor engage switch rather than the old heli
     // fallback, and BOXAUTOHOVER/BOXMANUAL/BOXAUTOTRIM were appended at the end.
+    // BOXTRADITIONAL is reserved in new firmware (Traditional is the default
+    // mode), but the name stays so older logs still decode it; BOXRATE was
+    // appended after it.
     // Order must match boxId_e in src/main/fc/rc_modes.h exactly -- this decodes the
     // rcModeActivationMask-derived flightModeFlags/flightModeFlags2 S-frame fields bit-for-bit,
     // not the flightModeBits_e enum. 'UNUSED' entries are reserved boxIds kept only so later
@@ -292,6 +295,7 @@ var
         'THRUSTVECTOR',
         'TVHOLD',
         'TRADITIONAL',
+        'RATE',
     ]),
 
     FLIGHT_LOG_FEATURES = [],
