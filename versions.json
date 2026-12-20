@@ -182,6 +182,13 @@
       "path": "./snapshot/0.0.11/"
     },
     {
+      "type": "branch",
+      "name": "feature-trad-default",
+      "path": "./feature-trad-default/",
+      "branch": "feature/trad-default",
+      "date": "2026-12-20T21:58:59Z"
+    },
+    {
       "type": "pr",
       "name": "35",
       "path": "./pr/35/",
