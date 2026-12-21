@@ -54,7 +54,8 @@
  *     a DAMPED leveling axis has no rate setpoint to recover.
  *   - damped: Wingflight's DAMPED base mode (the default) was on. The stick sets the throw
  *     and the gyro only damps, so there is no rate loop to measure. RATE is read from the
- *     RATE box switch and the base_mode header's rate_default.
+ *     RATE box switch; old logs with the legacy base_mode header ([rate_default]) may
+ *     invert it.
  *   - snap: the gyro ran past STEP_RESPONSE_SNAP_RATIO x the setpoint (a snap, pop top or
  *     stall autorotation), or the mixer sat at full travel for over
  *     STEP_RESPONSE_SAT_FRACTION of the window. Neither is the tune's response. The ratio
@@ -194,13 +195,12 @@ StepResponseCalc._anyBit = function(flags1, flags2, bits) {
     return false;
 };
 
-// True for Wingflight logs that carry the DAMPED/RATE base mode headers.
+// True for Wingflight logs that carry the DAMPED/RATE era headers (the throw
+// header; older logs may also still have the retired base_mode header).
 StepResponseCalc._hasBaseModeHeaders = function() {
     if (this._sysConfig.firmwareType !== FIRMWARE_TYPE_WINGFLIGHT) return false;
-    var base = this._sysConfig.base_mode;
     var throws = this._sysConfig.stick_throw;
-    return Array.isArray(base) && base[0] != null &&
-           Array.isArray(throws) && throws[0] != null;
+    return Array.isArray(throws) && throws[0] != null;
 };
 
 // Throttle and GPS speed attenuation are exactly 1 with no curves, so axisF can be
@@ -276,7 +276,8 @@ StepResponseCalc._getSamples = function() {
     var angleLevelingBits = this._modeBits(STEP_RESPONSE_ANGLE_LEVELING_MODES);
     var rateBits = this._modeBits(['RATE']);
     var baseModeHeaders = this._hasBaseModeHeaders();
-    var rateDefault = baseModeHeaders && this._sysConfig.base_mode[0] ? 1 : 0;
+    var legacyBase = this._sysConfig.base_mode;
+    var rateDefault = baseModeHeaders && Array.isArray(legacyBase) && legacyBase[0] ? 1 : 0;
 
     // The flags come from slow frames and rarely change, so test the bits only on a change
     var lastFlags1 = null, lastFlags2 = null, lastBypass = 0, lastLeveling = 0;

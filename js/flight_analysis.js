@@ -145,19 +145,20 @@ var FlightAnalysis = (function() {
     }
 
     // DAMPED (Wingflight's default base mode) is not a rate loop: the stick sets the throw
-    // and the gyro only damps. RATE is selected by the RATE box switch, or its inverse with
-    // rate_default.
+    // and the gyro only damps. RATE is selected by the RATE box switch; old logs with the
+    // legacy base_mode header ([rate_default]) may invert it.
     function dampedMask(columns, n, sysConfig) {
         if (!sysConfig || sysConfig.firmwareType !== FIRMWARE_TYPE_WINGFLIGHT) return null;
+        var throws = sysConfig.stick_throw;
+        if (!Array.isArray(throws) || throws.length < 1 || throws[0] == null) return null;
         var base = sysConfig.base_mode;
-        if (!Array.isArray(base) || base.length < 1 || base[0] == null) return null;
         var table = (typeof FLIGHT_LOG_FLIGHT_MODE_NAME !== "undefined") ? FLIGHT_LOG_FLIGHT_MODE_NAME : [];
         var rateBit = table.indexOf("RATE");
         var flags1 = columns.flightModeFlags;
         if (rateBit < 0 || !flags1) return null;
 
         var flags2 = columns.flightModeFlags2;
-        var rateDefault = !!base[0];
+        var rateDefault = Array.isArray(base) && base.length >= 1 && base[0] != null ? !!base[0] : false;
         var mask = new Array(n);
         var last1 = null, last2 = null, lastDamped = true;
         for (var i = 0; i < n; i++) {
