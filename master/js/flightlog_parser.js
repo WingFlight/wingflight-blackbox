@@ -327,7 +327,7 @@ var FlightLogParser = function(logData) {
             // Wingflight DAMPED/RATE base mode, throws and per-axis stick feel. null when the log doesn't have them.
             stick_throw:[null, null, null],         // Full-stick throw in DAMPED and MANUAL, % of PASSTHROUGH travel [roll, pitch, yaw]
             throw_expo:[null, null, null],          // Cubic expo on the throw path [roll, pitch, yaw], %
-            base_mode:null,                         // [rate_default, flap_channel, flap_retracted, flap_threshold]
+            base_mode:null,                         // [rate_default]
             gyro_authority:[null, null, null],      // DAMPED P+D cap, % of full surface travel [roll, pitch, yaw]
             iterm_stick_limit:[null, null, null],   // Stick deflection where I stops building [roll, pitch, yaw], 0 = off
             magPID:null,                            // Magnetometer   P

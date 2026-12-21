@@ -146,8 +146,7 @@ var FlightAnalysis = (function() {
 
     // DAMPED (Wingflight's default base mode) is not a rate loop: the stick sets the throw
     // and the gyro only damps. RATE is selected by the RATE box switch, or its inverse with
-    // rate_default. The flap interlock is not logged (the flap channel is not in the log),
-    // so a flap-blocked RATE still reads as RATE here.
+    // rate_default.
     function dampedMask(columns, n, sysConfig) {
         if (!sysConfig || sysConfig.firmwareType !== FIRMWARE_TYPE_WINGFLIGHT) return null;
         var base = sysConfig.base_mode;
