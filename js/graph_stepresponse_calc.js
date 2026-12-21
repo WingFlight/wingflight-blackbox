@@ -54,8 +54,7 @@
  *     a DAMPED leveling axis has no rate setpoint to recover.
  *   - damped: Wingflight's DAMPED base mode (the default) was on. The stick sets the throw
  *     and the gyro only damps, so there is no rate loop to measure. RATE is read from the
- *     RATE box switch and the base_mode header's rate_default; the flap interlock is not in
- *     the log (the flap channel is not logged), so a flap-blocked RATE still reads as RATE.
+ *     RATE box switch and the base_mode header's rate_default.
  *   - snap: the gyro ran past STEP_RESPONSE_SNAP_RATIO x the setpoint (a snap, pop top or
  *     stall autorotation), or the mixer sat at full travel for over
  *     STEP_RESPONSE_SAT_FRACTION of the window. Neither is the tune's response. The ratio
