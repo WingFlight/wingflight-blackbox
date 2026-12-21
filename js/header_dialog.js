@@ -347,15 +347,14 @@ function HeaderDialog(dialog, onSave) {
         }
 
         // Wingflight DAMPED/RATE base mode, throws and per-axis stick feel, from the
-        // base_mode, throw, throw_expo, gyro_authority and iterm_stick_limit headers.
+        // base_mode, throw, gyro_authority and iterm_stick_limit headers.
         function renderBaseMode(sysConfig) {
             var base = sysConfig.base_mode;
             var hasBase = Array.isArray(base) && base.length >= 1 && base[0] != null;
             var throws = sysConfig.stick_throw;
-            var expo = sysConfig.throw_expo;
             var authority = sysConfig.gyro_authority;
             var stickLimit = sysConfig.iterm_stick_limit;
-            var hasAxes = [throws, expo, authority, stickLimit].some(function(a) {
+            var hasAxes = [throws, authority, stickLimit].some(function(a) {
                 return Array.isArray(a) && a[0] != null;
             });
             var settings = '';
@@ -370,11 +369,10 @@ function HeaderDialog(dialog, onSave) {
             if (hasAxes) {
                 axes.forEach(function(axisName, axis) {
                     var throwValue = throws && throws[axis] != null ? throws[axis] + '%' : '-';
-                    var expoValue = expo && expo[axis] != null ? expo[axis] + '%' : '-';
                     var authorityValue = authority && authority[axis] != null ? authority[axis] + '%' : '-';
                     var limitValue = stickLimit && stickLimit[axis] != null
                         ? (stickLimit[axis] ? stickLimit[axis] + '%' : 'Off') : '-';
-                    rows += '<tr><td>' + axisName + '</td><td>' + throwValue + '</td><td>' + expoValue + '</td>' +
+                    rows += '<tr><td>' + axisName + '</td><td>' + throwValue + '</td>' +
                         '<td>' + authorityValue + '</td><td>' + limitValue + '</td></tr>';
                 });
             }
@@ -844,9 +842,13 @@ function HeaderDialog(dialog, onSave) {
         setParameter('rcRollExpo'               , sysConfig.rc_expo[0] * rcExpoFactor, rcExpoDec);
         setParameter('rcPitchExpo'              , sysConfig.rc_expo[1] * rcExpoFactor, rcExpoDec);
         setParameter('rcYawExpo'                , sysConfig.rc_expo[2] * rcExpoFactor, rcExpoDec);
-        setParameter('rates[0]'                 , sysConfig.rates[0] * ratesFactor, ratesDec);
-        setParameter('rates[1]'                 , sysConfig.rates[1] * ratesFactor, ratesDec);
-        setParameter('rates[2]'                 , sysConfig.rates[2] * ratesFactor, ratesDec);
+        if (Array.isArray(sysConfig.rates) && sysConfig.rates[0] != null) {
+            setParameter('rates[0]'             , sysConfig.rates[0] * ratesFactor, ratesDec);
+            setParameter('rates[1]'             , sysConfig.rates[1] * ratesFactor, ratesDec);
+            setParameter('rates[2]'             , sysConfig.rates[2] * ratesFactor, ratesDec);
+        } else {
+            $('[name="rcSuperRate"], [name="rates[0]"], [name="rates[1]"], [name="rates[2]"]').hide();
+        }
 
         renderRPMNotches(sysConfig.gyro_rpm_notch_preset,
             sysConfig.gyro_rpm_notch_min_hz,
