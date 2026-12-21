@@ -829,7 +829,31 @@
                                                 <tbody>
                                                 </tbody>
                                             </table>
-                                            <p class="gain_scaling_note">Main loop P, D, F and B are also scaled in flight by throttle (TPA) and GPS speed (SPA) attenuation. The thrust vector loop has neither.</p>
+                                            <p class="gain_scaling_note">Main loop P, D, F and B are also scaled in flight by throttle (TPA) and GPS speed (SPA) attenuation. F is the RATE feedforward match in percent and is not scaled by master gain. The thrust vector loop has neither throttle nor GPS speed attenuation.</p>
+                                        </div>
+
+                                        <!-- Wingflight: DAMPED/RATE base mode, throws and per-axis stick feel -->
+                                        <div class="base_mode">
+                                            <table class="parameter cf base_mode_settings">
+                                                <thead>
+                                                    <tr><th scope="row" colspan="4">Base Mode</th></tr>
+                                                </thead>
+                                                <tbody></tbody>
+                                            </table>
+                                            <table class="parameter cf base_mode_axes">
+                                                <thead>
+                                                    <tr><th scope="row" colspan="5">Throws and Axis Feel</th></tr>
+                                                    <tr>
+                                                        <td>Axis</td>
+                                                        <td>Throw</td>
+                                                        <td>Throw Expo</td>
+                                                        <td>Gyro Authority</td>
+                                                        <td>I-term Stick Limit</td>
+                                                    </tr>
+                                                </thead>
+                                                <tbody></tbody>
+                                            </table>
+                                            <p class="base_mode_note">DAMPED is the default base mode; the RATE switch selects RATE (reversed by Rate by default). Throw is the full-stick travel in DAMPED and MANUAL as a percentage of the PASSTHROUGH throw; RATE takes its feedforward from it.</p>
                                         </div>
 
                                         <table id="pid_gov_header" class="parameter cf">

@@ -324,6 +324,12 @@ var FlightLogParser = function(logData) {
             tv_master_gain:null,                    // Thrust vector master gain [ROLL, PITCH, YAW], percent
             tv_gain_curve:null,                     // Thrust vector master gain curve [ROLL, PITCH, YAW]
             gainCurves:null,                        // gain_curve_1..8: [{count, points: [{x, y}]}]
+            // Wingflight DAMPED/RATE base mode, throws and per-axis stick feel. null when the log doesn't have them.
+            stick_throw:[null, null, null],         // Full-stick throw in DAMPED and MANUAL, % of PASSTHROUGH travel [roll, pitch, yaw]
+            throw_expo:[null, null, null],          // Cubic expo on the throw path [roll, pitch, yaw], %
+            base_mode:null,                         // [rate_default, flap_channel, flap_retracted, flap_threshold]
+            gyro_authority:[null, null, null],      // DAMPED P+D cap, % of full surface travel [roll, pitch, yaw]
+            iterm_stick_limit:[null, null, null],   // Stick deflection where I stops building [roll, pitch, yaw], 0 = off
             magPID:null,                            // Magnetometer   P
             velPID:[null, null, null],              // Velocity      [P, I, D]
             yaw_p_limit:null,                       // Yaw P Limit
@@ -523,6 +529,7 @@ var FlightLogParser = function(logData) {
             setpoint_relaxation_ratio : "setpointRelaxRatio",
             thr_expo                  : "thrExpo",
             thr_mid                   : "thrMid",
+            throw                     : "stick_throw",
             tpa_rate                  : "dynThrPID",
             use_unsynced_pwm          : "unsynced_fast_pwm",
             vbat_scale                : "vbatscale",
@@ -1014,6 +1021,11 @@ var FlightLogParser = function(logData) {
             case "tvYawPID":
             case "tv_master_gain":
             case "tv_gain_curve":
+            case "stick_throw":
+            case "throw_expo":
+            case "base_mode":
+            case "gyro_authority":
+            case "iterm_stick_limit":
             case "gps_nav":
                 // gps_nav: loiter_radius, loiter_direction, rth_altitude, min_sats, max_bank_angle,
                 // max_pitch_angle, bearing_kp, altitude_kp, altitude_kd, throttle, turn_coordination
