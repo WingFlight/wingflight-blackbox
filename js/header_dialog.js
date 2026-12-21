@@ -346,17 +346,11 @@ function HeaderDialog(dialog, onSave) {
             $('.gain_scaling').toggle(elem !== '');
         }
 
-        function baseModeFlapChannelLabel(value) {
-            if (value === 0) return 'Auto';
-            if (value === 255) return 'None';
-            return value == null ? '-' : 'CH ' + value;
-        }
-
         // Wingflight DAMPED/RATE base mode, throws and per-axis stick feel, from the
         // base_mode, throw, throw_expo, gyro_authority and iterm_stick_limit headers.
         function renderBaseMode(sysConfig) {
             var base = sysConfig.base_mode;
-            var hasBase = Array.isArray(base) && base.length >= 4 && base[0] != null;
+            var hasBase = Array.isArray(base) && base.length >= 1 && base[0] != null;
             var throws = sysConfig.stick_throw;
             var expo = sysConfig.throw_expo;
             var authority = sysConfig.gyro_authority;
@@ -366,10 +360,7 @@ function HeaderDialog(dialog, onSave) {
             });
             var settings = '';
             if (hasBase) {
-                settings += '<tr><td>Rate by default</td><td>' + (base[0] ? 'On' : 'Off') + '</td>' +
-                    '<td>Flap channel</td><td>' + baseModeFlapChannelLabel(base[1]) + '</td></tr>';
-                settings += '<tr><td>Flaps retracted</td><td>' + base[2] + '%</td>' +
-                    '<td>Flap threshold</td><td>' + base[3] + '%</td></tr>';
+                settings += '<tr><td>Rate by default</td><td>' + (base[0] ? 'On' : 'Off') + '</td></tr>';
             }
             $('.base_mode_settings tbody').empty().append(settings);
             $('.base_mode_settings').toggle(hasBase);
