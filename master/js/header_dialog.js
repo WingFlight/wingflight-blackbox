@@ -347,7 +347,8 @@ function HeaderDialog(dialog, onSave) {
         }
 
         // Wingflight DAMPED/RATE base mode, throws and per-axis stick feel, from the
-        // base_mode, throw, gyro_authority and iterm_stick_limit headers.
+        // throw, gyro_authority and iterm_stick_limit headers. Old logs may also carry
+        // the retired base_mode header ([rate_default]).
         function renderBaseMode(sysConfig) {
             var base = sysConfig.base_mode;
             var hasBase = Array.isArray(base) && base.length >= 1 && base[0] != null;
