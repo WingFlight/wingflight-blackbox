@@ -243,12 +243,13 @@ var
     // BOXPASSTHROUGH was inserted at bit 9, BOXOSD/BOXGOVSUSPEND/BOXGOVBYPASS
     // are reserved-but-unrenumbered (-> UNUSED), BOXGOVERNOR (bit 27) is now a
     // real throttle-range governor engage switch rather than the old heli
-    // fallback, and BOXAUTOHOVER/BOXMANUAL/BOXAUTOTRIM were appended at the end.
+    // fallback, and BOXAUTOHOVER/BOXMANUAL/BOXTRIMCAPTURE were appended at the
+    // end. BOXTRADITIONAL is retired (reserved -> UNUSED) and BOXRATE appended.
     // Order must match boxId_e in src/main/fc/rc_modes.h exactly -- this decodes the
     // rcModeActivationMask-derived flightModeFlags/flightModeFlags2 S-frame fields bit-for-bit,
     // not the flightModeBits_e enum. 'UNUSED' entries are reserved boxIds kept only so later
     // ids don't get renumbered (BOXHORIZON, BOXALTHOLD, BOXRESCUE, BOXPARALYZE, BOXCALIB,
-    // BOXOSD, BOXSTICKCOMMANDDISABLE, BOXGOVSUSPEND, BOXGOVBYPASS).
+    // BOXOSD, BOXSTICKCOMMANDDISABLE, BOXGOVSUSPEND, BOXGOVBYPASS, BOXTRADITIONAL).
     FLIGHT_LOG_FLIGHT_MODE_NAME_WF = makeReadOnly([
         'ARM',
         'ANGLE',
@@ -288,10 +289,11 @@ var
         'USER4',
         'AUTOHOVER',
         'MANUAL',
-        'AUTOTRIM',
+        'TRIMCAPTURE',
         'THRUSTVECTOR',
         'TVHOLD',
-        'TRADITIONAL',
+        'UNUSED',
+        'RATE',
     ]),
 
     FLIGHT_LOG_FEATURES = [],

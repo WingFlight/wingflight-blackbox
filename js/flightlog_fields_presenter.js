@@ -745,6 +745,7 @@ function FlightLogFieldPresenter() {
             'debug[3]':'Hang Timer',
             'debug[4]':'Altitude Estimate',
             'debug[5]':'Rate Flight',
+            'debug[6]':'Yaw I Relax',
         },
     };
 
@@ -768,6 +769,26 @@ function FlightLogFieldPresenter() {
                     'debug[5]':'Relaxed I Error',
                 };
            };
+        };
+
+        if (firmwareType === FIRMWARE_TYPE_WINGFLIGHT) {
+            // Wingflight DAMPED/RATE base mode adds to the shared debug modes.
+            DEBUG_FRIENDLY_FIELD_NAMES.ITERM_RELAX = {
+                ...DEBUG_FRIENDLY_FIELD_NAMES.ITERM_RELAX,
+                'debug[6]':'I Stick Limit Factor',
+                'debug[7]':'P Setpoint Weight',
+            };
+            DEBUG_FRIENDLY_FIELD_NAMES.SETPOINT = {
+                'debug[all]':'Setpoint',
+                'debug[0]':'RC Deflection',
+                'debug[1]':'After Smoothing',
+                'debug[2]':'Yaw After Dynamic Range',
+                'debug[3]':'After Response',
+                'debug[4]':'After Boost',
+                'debug[5]':'Max Rate',
+                'debug[6]':'Throw Setpoint',
+                'debug[7]':'Final Setpoint',
+            };
         };
 
         // Yaw precompensation here is specifically about heli collective/cyclic
@@ -1297,6 +1318,13 @@ function FlightLogFieldPresenter() {
                     }
                     break;
                 case 'ITERM_RELAX':
+                    if (flightLog.getSysConfig().firmwareType === FIRMWARE_TYPE_WINGFLIGHT && semver.gte(flightLog.getSysConfig().firmwareVersion, '4.3.0')) {
+                        switch (fieldName) {
+                           case 'debug[6]': // I-term stick limit factor
+                           case 'debug[7]': // P weight in the base mode
+                                return (value / 10).toFixed(0) + '%';
+                        }
+                    }
                     if ((flightLog.getSysConfig().firmwareType === FIRMWARE_TYPE_ROTORFLIGHT || flightLog.getSysConfig().firmwareType === FIRMWARE_TYPE_WINGFLIGHT) && semver.gte(flightLog.getSysConfig().firmwareVersion, '4.3.0')) {
                         switch (fieldName) {
 	                           case 'debug[0]': // setpoint
@@ -1440,6 +1468,23 @@ function FlightLogFieldPresenter() {
                     }
                     break;
                 case 'SETPOINT':
+                    if (flightLog.getSysConfig().firmwareType === FIRMWARE_TYPE_WINGFLIGHT) {
+                        switch (fieldName) {
+                            case 'debug[0]': // rc deflection
+                            case 'debug[1]': // after smoothing
+                            case 'debug[2]': // yaw after dynamic range
+                            case 'debug[3]': // after response
+                                return (value / 10).toFixed(1) + "%";
+                            case 'debug[4]': // after boost
+                                return value.toFixed(2);
+                            case 'debug[5]': // max rate
+                            case 'debug[6]': // throw setpoint
+                                return value.toFixed(0) + " °/s";
+                            case 'debug[7]': // final setpoint x1000
+                                return (value / 1000).toFixed(0) + " °/s";
+                        }
+                        break;
+                    }
                     switch (fieldName) {
                         case 'debug[0]': // rc deflection
                         case 'debug[1]': // sp after cyclic ring
@@ -1525,6 +1570,7 @@ function FlightLogFieldPresenter() {
                 case 'PROP_HANG':
                     switch (fieldName) {
                         case 'debug[0]': // roll I relax x1000
+                        case 'debug[6]': // yaw I relax x1000
                             return (value / 10).toFixed(1) + "%";
                         case 'debug[1]': // nose-up component x1000, 1000 = straight up
                             return (Math.asin(Math.max(-1, Math.min(1, value / 1000))) * 180 / Math.PI).toFixed(0) + "° up";

@@ -413,16 +413,19 @@ html:not(.isBF28) .bf-only {
     background-color: #f5f5f5;
 }
 
-.header-dialog .gain_scaling table {
+.header-dialog .gain_scaling table,
+.header-dialog .base_mode table {
     width: 100%;
     table-layout: fixed;
 }
 
-.header-dialog .gain_scaling tbody tr {
+.header-dialog .gain_scaling tbody tr,
+.header-dialog .base_mode tbody tr {
     background-color: #f5f5f5;
 }
 
-.header-dialog .gain_scaling_note {
+.header-dialog .gain_scaling_note,
+.header-dialog .base_mode_note {
     margin: 4px 0 8px;
     font-size: 11px;
     color: #666;
