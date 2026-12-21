@@ -359,8 +359,9 @@ StepResponsePlot._drawAxisResponse = function (
 StepResponsePlot._drawExclusions = function (canvasCtx, WIDTH, HEIGHT) {
   const REASONS = [
     ["notFlying", "not flying"],
-    ["bypass", "gyro off/setup"],
+    ["bypass", "manual/passthrough"],
     ["leveling", "leveling mode"],
+    ["damped", "DAMPED base mode"],
     ["snap", "snap/saturated"],
   ];
   const axes = Object.keys(STEP_RESPONSE_AXIS_LABELS).filter(

@@ -144,16 +144,48 @@ var FlightAnalysis = (function() {
         return mask;
     }
 
-    function buildModeMasks(columns, n) {
+    // DAMPED (Wingflight's default base mode) is not a rate loop: the stick sets the throw
+    // and the gyro only damps. RATE is selected by the RATE box switch, or its inverse with
+    // rate_default. The flap interlock is not logged (the flap channel is not in the log),
+    // so a flap-blocked RATE still reads as RATE here.
+    function dampedMask(columns, n, sysConfig) {
+        if (!sysConfig || sysConfig.firmwareType !== FIRMWARE_TYPE_WINGFLIGHT) return null;
+        var base = sysConfig.base_mode;
+        if (!Array.isArray(base) || base.length < 1 || base[0] == null) return null;
+        var table = (typeof FLIGHT_LOG_FLIGHT_MODE_NAME !== "undefined") ? FLIGHT_LOG_FLIGHT_MODE_NAME : [];
+        var rateBit = table.indexOf("RATE");
+        var flags1 = columns.flightModeFlags;
+        if (rateBit < 0 || !flags1) return null;
+
+        var flags2 = columns.flightModeFlags2;
+        var rateDefault = !!base[0];
+        var mask = new Array(n);
+        var last1 = null, last2 = null, lastDamped = true;
+        for (var i = 0; i < n; i++) {
+            var w1 = flags1[i] || 0, w2 = flags2 ? (flags2[i] || 0) : 0;
+            if (w1 !== last1 || w2 !== last2) {
+                last1 = w1; last2 = w2;
+                var word = rateBit < 32 ? w1 : w2;
+                var rateBox = Math.floor(word / Math.pow(2, rateBit % 32)) % 2 === 1;
+                var rateSelected = rateDefault ? !rateBox : rateBox;
+                lastDamped = !rateSelected;
+            }
+            mask[i] = lastDamped;
+        }
+        return mask;
+    }
+
+    function buildModeMasks(columns, n, sysConfig) {
         var armed = modeMask(columns, modeBits(["ARM"]));
         var bypass = modeMask(columns, modeBits(BYPASS_MODES));
         var leveling = modeMask(columns, modeBits(LEVELING_MODES));
+        var damped = dampedMask(columns, n, sysConfig);
         var throttle = columns["rcCommand[4]"];
         var flying = new Array(n);
         for (var i = 0; i < n; i++) {
             flying[i] = (!armed || armed[i]) && (!throttle || throttle[i] > FLYING_MIN_THROTTLE);
         }
-        return { flying: flying, bypass: bypass, leveling: leveling };
+        return { flying: flying, bypass: bypass, leveling: leveling, damped: damped };
     }
 
     function readColumns(flightLog, startTime, endTime) {
@@ -992,7 +1024,8 @@ var FlightAnalysis = (function() {
     // few deg/s, reporting 100 %+ errors on a well-tuned model.
     var TRACKING_GOOD = 0.2;    // |settled - 1| up to this is good
     var TRACKING_WATCH = 0.35;  // up to this is worth watching, beyond is attention
-    var F_GAIN_MIN = 50;        // Wingflight's minimum F (PID_F_GAIN_MIN)
+    var F_GAIN_MIN = 0;         // Wingflight's minimum F (PID_F_GAIN_MIN)
+    var F_GAIN_MAX = 200;       // Wingflight's maximum F (PID_F_GAIN_MAX)
     var TRACKING_MIN_WINDOWS = 30;              // fewer step-response windows than this aren't graded
     var TRACKING_PLAUSIBLE = [0.3, 3];          // a settled value outside this isn't a tracking result
     var F_ADVICE_RANGE = [0.5, 2];              // only suggest an F change inside this
@@ -1056,8 +1089,14 @@ var FlightAnalysis = (function() {
         }
 
         if (!worstAxis && !saturatedAxis) {
+            var dampedExcluded = false;
+            for (var di = 0; di < 3; di++) {
+                var dampedStep = step[["roll", "pitch", "yaw"][di]];
+                if (dampedStep && dampedStep.excluded && dampedStep.excluded.damped > 0) dampedExcluded = true;
+            }
             return insufficient("Not enough clean stick inputs to judge rate tracking" +
-                (ungraded.length ? " (" + ungraded.join(", ") + ": too few windows, or the gyro mostly didn't follow the stick)" : "") + ".");
+                (ungraded.length ? " (" + ungraded.join(", ") + ": too few windows, or the gyro mostly didn't follow the stick)" : "") + "." +
+                (dampedExcluded ? " DAMPED windows are skipped because the rate loop is off; fly in RATE to grade tracking." : ""));
         }
 
         var status = "good";
@@ -1075,11 +1114,17 @@ var FlightAnalysis = (function() {
                 storyParts.push(worstAxis + " settles at " + percentOfStick + "% of the commanded rate after a stick input" +
                     (worstSettled < 1 ? ", so the model falls short of the stick." : ", so the model runs ahead of the stick."));
                 if (worstF && worstSettled >= F_ADVICE_RANGE[0] && worstSettled <= F_ADVICE_RANGE[1]) {
-                    var suggestedF = Math.max(F_GAIN_MIN, Math.round(worstF / worstSettled / 5) * 5);
+                    var rawSuggestedF = Math.round(worstF / worstSettled / 5) * 5;
+                    var suggestedF = Math.min(F_GAIN_MAX, Math.max(F_GAIN_MIN, rawSuggestedF));
+                    var fLimitNote = "";
+                    if (worstSettled > 1 && suggestedF === F_GAIN_MIN) {
+                        fLimitNote = " F is already at " + F_GAIN_MIN + "; lower the throw or check P and I if it's still ahead.";
+                    } else if (worstSettled < 1 && rawSuggestedF > F_GAIN_MAX) {
+                        fLimitNote = " F is capped at " + F_GAIN_MAX + "; check the throw and the rate profile too.";
+                    }
                     action = (worstSettled < 1 ? "Raise " : "Lower ") + worstAxis + " F from " + worstF + " towards about " + suggestedF +
-                        ", then check the Step Response again." +
-                        (worstSettled > 1 && suggestedF === F_GAIN_MIN ? " F can't go below " + F_GAIN_MIN + "; lower the rate instead if it's still ahead." : "");
-                    storyParts.push("F sets most of the surface throw for a commanded rate.");
+                        ", then check the Step Response again." + fLimitNote;
+                    storyParts.push("F is the feedforward match: it sets most of the surface throw for a commanded rate.");
                 }
             }
         }
@@ -1154,7 +1199,7 @@ var FlightAnalysis = (function() {
     }
 
     function analyzeBounceLab(ctx) {
-        if (!ctx.rateLoopSamples) return insufficient("No flight-mode data was logged, so stick releases can't be told apart from MANUAL or leveling flight.");
+        if (!ctx.rateLoopSamples) return insufficient("No flight-mode data was logged, so stick releases can't be told apart from MANUAL, DAMPED or leveling flight.");
         var results = [];
         for (var axis = 0; axis < 3; axis++) {
             var rebounds = findReleases(ctx, axis);
@@ -1163,7 +1208,8 @@ var FlightAnalysis = (function() {
             results.push({ axis: AXIS_NAMES[axis], count: rebounds.length, median: median(rebounds), p75: percentile(sorted, 0.75) });
         }
         if (!results.length) {
-            return insufficient("Not enough clean stick releases (a roll or loop stopped by centring the stick) to judge bounce-back.");
+            return insufficient("Not enough clean stick releases in RATE-mode flight (a roll or loop stopped by centring the stick) to judge bounce-back." +
+                (ctx.masks.damped ? " DAMPED, MANUAL and leveling windows are skipped." : ""));
         }
 
         var worst = results.reduce(function(a, b) { return b.median > a.median ? b : a; });
@@ -1196,9 +1242,10 @@ var FlightAnalysis = (function() {
     }
 
     // ------------------------------------------------------------------
-    // MANUAL lab -- in MANUAL the surfaces move by feedforward alone, so
-    // the gyro shows the airframe's open-loop response to F. Informational:
-    // tells the pilot how MANUAL compares with the stabilised modes.
+    // MANUAL lab -- in MANUAL the surfaces move by the throws alone, without
+    // the gyro, so the gyro shows the airframe's open-loop response to the
+    // stick. Informational: tells the pilot how MANUAL compares with the
+    // stabilised modes.
     // ------------------------------------------------------------------
 
     var GYRO_OFF_MIN_SAMPLES_S = 5;   // seconds of usable MANUAL flight per axis
@@ -1239,13 +1286,13 @@ var FlightAnalysis = (function() {
         var soft = results.filter(function(r) { return r.gain < 0.7; }).map(function(r) { return r.axis; });
         var lively = results.filter(function(r) { return r.gain > 1.3; }).map(function(r) { return r.axis; });
         var feel = [];
-        if (soft.length) feel.push(soft.join(" and ") + " will feel softer than in the stabilised modes, where P and I make up the rest; more F or rate on that axis closes the gap");
+        if (soft.length) feel.push(soft.join(" and ") + " will feel softer than in the stabilised modes, where P and I make up the rest; more throw on that axis closes the gap");
         if (lively.length) feel.push(lively.join(" and ") + " will feel livelier than in the stabilised modes");
         return {
             status: "info",
             story: "In MANUAL the model reached " + parts.join(", ") + " of the commanded rate (stick inputs over " + GYRO_OFF_MIN_STICK +
-                " deg/s, snaps left out). MANUAL moves the surfaces by F alone" +
-                (feel.length ? ": " + feel.join("; ") + "." : ", and on its own F already gives close to the commanded rate."),
+                " deg/s, snaps left out). MANUAL moves the surfaces by the throws alone, without the gyro loop" +
+                (feel.length ? ": " + feel.join("; ") + "." : ", and on its own the throws already give close to the commanded rate."),
             metrics: results.map(function(r) {
                 return { label: r.axis + " in MANUAL", value: Math.round(r.gain * 100) + "% of commanded rate (" + r.seconds.toFixed(0) + " s of stick)" };
             })
@@ -1410,16 +1457,19 @@ var FlightAnalysis = (function() {
         }
 
         var n = extracted.time.length;
-        var masks = buildModeMasks(extracted.columns, n);
+        var masks = buildModeMasks(extracted.columns, n, sysConfig);
 
         var stable = detectStableFlightPhase(extracted.time, extracted.columns.motor1speed, extracted.columns.govTarget || extracted.columns.govRequest, gyroActivity, masks.flying);
 
-        // Samples where the rate loop was in charge: flying, no bypass or leveling mode
+        // Samples where the rate loop was in charge: flying, no bypass, leveling or DAMPED base mode
         var rateLoopSamples = null;
-        if (masks.bypass || masks.leveling) {
+        if (masks.bypass || masks.leveling || masks.damped) {
             rateLoopSamples = new Array(n);
             for (var ri = 0; ri < n; ri++) {
-                rateLoopSamples[ri] = masks.flying[ri] && !(masks.bypass && masks.bypass[ri]) && !(masks.leveling && masks.leveling[ri]);
+                rateLoopSamples[ri] = masks.flying[ri] &&
+                    !(masks.bypass && masks.bypass[ri]) &&
+                    !(masks.leveling && masks.leveling[ri]) &&
+                    !(masks.damped && masks.damped[ri]);
             }
         }
 

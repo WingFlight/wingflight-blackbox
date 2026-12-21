@@ -49,7 +49,13 @@
  *   - leveling: ANGLE, TRAINER, ATT HOLD or a GPS/failsafe mode was on, so the logged
  *     setpoint (the stick rate) isn't what the PID tracked. On Wingflight logs with F > 0
  *     and no TPA/SPA scaling the PID's setpoint is recovered from the F term instead and
- *     the window is kept.
+ *     the window is kept. On DAMPED-era logs that only applies on axes whose stick path is
+ *     the rate path (roll/pitch under ANGLE-style leveling, or any axis with RATE selected);
+ *     a DAMPED leveling axis has no rate setpoint to recover.
+ *   - damped: Wingflight's DAMPED base mode (the default) was on. The stick sets the throw
+ *     and the gyro only damps, so there is no rate loop to measure. RATE is read from the
+ *     RATE box switch and the base_mode header's rate_default; the flap interlock is not in
+ *     the log (the flap channel is not logged), so a flap-blocked RATE still reads as RATE.
  *   - snap: the gyro ran past STEP_RESPONSE_SNAP_RATIO x the setpoint (a snap, pop top or
  *     stall autorotation), or the mixer sat at full travel for over
  *     STEP_RESPONSE_SAT_FRACTION of the window. Neither is the tune's response. The ratio
@@ -83,7 +89,10 @@ const
     STEP_RESPONSE_ROTATING_FRACTION = 0.05,    // share of that span that must be rotating to count as flying
     STEP_RESPONSE_BYPASS_MODES      = ['GYRO OFF', 'SETUP', 'MANUAL', 'PASSTHROUGH'],
     STEP_RESPONSE_LEVELING_MODES    = ['ANGLE', 'HORIZON', 'TRAINER', 'ATTHOLD', 'GPSRESCUE', 'RESCUE', 'LOITER', 'RTH', 'FAILSAFE'],
-    STEP_RESPONSE_F_TERM_SCALE      = 0.000025; // Wingflight ROLL/PITCH/YAW_F_TERM_SCALE (src/main/flight/pid.h)
+    // Roll/pitch stay rate-closed under these even in DAMPED (pidRateAxis()); yaw only is
+    // when RATE is selected.
+    STEP_RESPONSE_ANGLE_LEVELING_MODES = ['ANGLE', 'HORIZON', 'GPSRESCUE', 'RESCUE', 'LOITER', 'RTH', 'FAILSAFE'],
+    STEP_RESPONSE_LEGACY_F_TERM_SCALE   = 0.000025; // pre-DAMPED Wingflight ROLL/PITCH/YAW_F_TERM_SCALE (src/main/flight/pid.h)
 
 var StepResponseCalc = StepResponseCalc || {
     _timeRange : {
@@ -128,7 +137,7 @@ StepResponseCalc.setOutTime = function(time) {
  * over the currently configured time range, via windowed Wiener deconvolution.
  *
  * Returns { roll, pitch, yaw }, each { time, response, windowCount, valid, coherence,
- * excluded: { notFlying, bypass, leveling, snap } }.
+ * excluded: { notFlying, bypass, leveling, damped, snap } }.
  */
 StepResponseCalc.calculate = function() {
     var samples = this._getSamples();
@@ -186,24 +195,46 @@ StepResponseCalc._anyBit = function(flags1, flags2, bits) {
     return false;
 };
 
-// Kf for an axis when the PID's setpoint can be recovered from the logged F term
-// (axisF = Kf x setpoint x 1000), else 0. Only on Wingflight logs with F > 0 and the
-// throttle and GPS speed attenuation at 100 % with no curve, since those scale F too.
-StepResponseCalc._recoverableKf = function(axisIndex) {
-    if (this._sysConfig.firmwareType !== FIRMWARE_TYPE_WINGFLIGHT) return 0;
+// True for Wingflight logs that carry the DAMPED/RATE base mode headers.
+StepResponseCalc._hasBaseModeHeaders = function() {
+    if (this._sysConfig.firmwareType !== FIRMWARE_TYPE_WINGFLIGHT) return false;
+    var base = this._sysConfig.base_mode;
+    var throws = this._sysConfig.stick_throw;
+    return Array.isArray(base) && base[0] != null &&
+           Array.isArray(throws) && throws[0] != null;
+};
+
+// Throttle and GPS speed attenuation are exactly 1 with no curves, so axisF can be
+// divided by Kf to recover the setpoint.
+StepResponseCalc._attenuationIsOne = function() {
     var tpa = this._unknownHeader('fw_tpa');
-    if (tpa === null || tpa.replace(/\s/g, '') !== '100,0') return 0;
+    if (tpa === null || tpa.replace(/\s/g, '') !== '100,0') return false;
     var spa = this._unknownHeader('fw_spa');
-    if (spa !== null && !/^100,0(,|$)/.test(spa.replace(/\s/g, ''))) return 0;
-    var pid = this._sysConfig[['rollPID', 'pitchPID', 'yawPID'][axisIndex]];
-    var F = pid && pid[3];
-    return F > 0 ? STEP_RESPONSE_F_TERM_SCALE * F : 0;
+    if (spa !== null && !/^100,0(,|$)/.test(spa.replace(/\s/g, ''))) return false;
+    return true;
+};
+
+// Full-stick rate of the rates curve, deg/s, matching getSetpointFullRate().
+StepResponseCalc._fullStickRate = function(axisIndex) {
+    var rcRates = this._sysConfig.rc_rates;
+    if (!Array.isArray(rcRates) || rcRates[axisIndex] == null) return 0;
+    return Math.max(10, Math.min(2000, rcRates[axisIndex] * 5));
+};
+
+// Throw per deg/s: getStickThrow() / getSetpointFullRate().
+StepResponseCalc._throwPerRate = function(axisIndex) {
+    var throws = this._sysConfig.stick_throw;
+    if (!Array.isArray(throws) || throws[axisIndex] == null) return 0;
+    var fullRate = this._fullStickRate(axisIndex);
+    if (!(fullRate > 0)) return 0;
+    var stickThrow = Math.min(100, Math.max(10, throws[axisIndex])) * 0.01;
+    return stickThrow / fullRate;
 };
 
 // Flattens the selected range into contiguous per-sample arrays for every axis
 // (setpoint, gyro, and where logged mixer and F term), plus per-sample masks used to
-// skip windows: flying (see STEP_RESPONSE_ROTATING_*), bypass and leveling. Prefix sums
-// of the masks let a window be tested in O(1).
+// skip windows: flying (see STEP_RESPONSE_ROTATING_*), bypass, leveling and DAMPED.
+// Prefix sums of the masks let a window be tested in O(1).
 StepResponseCalc._getSamples = function() {
 
     var log = this._flightLog;
@@ -237,12 +268,20 @@ StepResponseCalc._getSamples = function() {
     });
     var bypass = new Uint8Array(maxSamples);
     var leveling = new Uint8Array(maxSamples);
+    var rateSelected = new Uint8Array(maxSamples);
+    var angleLeveling = new Uint8Array(maxSamples);
+    var damped = new Uint8Array(maxSamples);
 
     var bypassBits = this._modeBits(STEP_RESPONSE_BYPASS_MODES);
     var levelingBits = this._modeBits(STEP_RESPONSE_LEVELING_MODES);
+    var angleLevelingBits = this._modeBits(STEP_RESPONSE_ANGLE_LEVELING_MODES);
+    var rateBits = this._modeBits(['RATE']);
+    var baseModeHeaders = this._hasBaseModeHeaders();
+    var rateDefault = baseModeHeaders && this._sysConfig.base_mode[0] ? 1 : 0;
 
     // The flags come from slow frames and rarely change, so test the bits only on a change
     var lastFlags1 = null, lastFlags2 = null, lastBypass = 0, lastLeveling = 0;
+    var lastRateSelected = 1, lastAngleLeveling = 0;
 
     var count = 0;
     for (var chunkIndex = 0; chunkIndex < allChunks.length && count < maxSamples; chunkIndex++) {
@@ -264,9 +303,21 @@ StepResponseCalc._getSamples = function() {
                 lastFlags2 = flags2;
                 lastBypass = this._anyBit(flags1, flags2, bypassBits) ? 1 : 0;
                 lastLeveling = this._anyBit(flags1, flags2, levelingBits) ? 1 : 0;
+                if (baseModeHeaders) {
+                    var rateBox = this._anyBit(flags1, flags2, rateBits) ? 1 : 0;
+                    lastRateSelected = rateDefault ? (rateBox ? 0 : 1) : rateBox;
+                    lastAngleLeveling = this._anyBit(flags1, flags2, angleLevelingBits) ? 1 : 0;
+                } else {
+                    lastRateSelected = 1;
+                    lastAngleLeveling = 0;
+                }
             }
             bypass[count] = lastBypass;
             leveling[count] = lastLeveling;
+            rateSelected[count] = lastRateSelected;
+            angleLeveling[count] = lastAngleLeveling;
+            // Leveling windows are classified as leveling; DAMPED applies to the plain base mode.
+            damped[count] = (baseModeHeaders && !lastRateSelected && !lastLeveling) ? 1 : 0;
             count++;
         }
     }
@@ -281,46 +332,102 @@ StepResponseCalc._getSamples = function() {
     var notFlyingSum = new Float64Array(count + 1);
     var bypassSum = new Float64Array(count + 1);
     var levelingSum = new Float64Array(count + 1);
+    var dampedSum = new Float64Array(count + 1);
     for (var j = 0; j < count; j++) {
         var lo = Math.max(0, j - span), hi = Math.min(count, j + span);
         var flying = (rotating[hi] - rotating[lo]) > STEP_RESPONSE_ROTATING_FRACTION * (hi - lo);
         notFlyingSum[j + 1] = notFlyingSum[j] + (flying ? 0 : 1);
         bypassSum[j + 1] = bypassSum[j] + bypass[j];
         levelingSum[j + 1] = levelingSum[j] + leveling[j];
+        dampedSum[j + 1] = dampedSum[j] + damped[j];
     }
 
     return {
         count: count,
         axes: axes,
         leveling: leveling,
+        rateSelected: rateSelected,
+        angleLeveling: angleLeveling,
         notFlyingSum: notFlyingSum,
         bypassSum: bypassSum,
         levelingSum: levelingSum,
+        dampedSum: dampedSum,
     };
 };
 
 // The setpoint the PID actually tracked for an axis: the logged stick setpoint, or in
-// leveling modes the one recovered from F when that is possible. `recovered` false means
-// leveling windows can't be used for this axis.
+// leveling modes the one recovered from F when that is possible. unrecoverableSum marks
+// leveling samples whose setpoint can't be recovered, so their windows are excluded.
 StepResponseCalc._effectiveSetpoint = function(axisIndex, samples) {
     var s = samples.axes[axisIndex];
-    var Kf = s.axisF ? this._recoverableKf(axisIndex) : 0;
-    if (!Kf) {
-        return { setpoint: s.setpoint, recovered: false };
+    var count = samples.count;
+    var setpoint = new Float64Array(count);
+    var unrecoverableSum = new Float64Array(count + 1);
+    var leveling = samples.leveling;
+    var i;
+
+    function fillUnrecoverable() {
+        for (var k = 0; k < count; k++) {
+            setpoint[k] = s.setpoint[k];
+            unrecoverableSum[k + 1] = unrecoverableSum[k] + (leveling[k] ? 1 : 0);
+        }
+        return { setpoint: setpoint, unrecoverableSum: unrecoverableSum };
     }
-    var setpoint = new Float64Array(samples.count);
-    for (var i = 0; i < samples.count; i++) {
-        setpoint[i] = samples.leveling[i] ? s.axisF[i] / 1000 / Kf : s.setpoint[i];
+
+    if (!s.axisF || !this._attenuationIsOne()) {
+        return fillUnrecoverable();
     }
-    return { setpoint: setpoint, recovered: true };
+
+    var pid = this._sysConfig[['rollPID', 'pitchPID', 'yawPID'][axisIndex]];
+    var F = pid && pid[3] != null ? pid[3] : 0;
+
+    if (this._hasBaseModeHeaders()) {
+        // DAMPED-era model: Kf = throw/fullRate * (1 + (F%/100 - 1) * rateBlend).
+        // rateBlend is 1 in RATE and on roll/pitch under ANGLE-style leveling, 0 otherwise.
+        var throwPerRate = this._throwPerRate(axisIndex);
+        if (!(throwPerRate > 0)) {
+            return fillUnrecoverable();
+        }
+        var fMatch = Math.min(200, Math.max(0, F)) * 0.01;
+        for (i = 0; i < count; i++) {
+            if (!leveling[i]) {
+                setpoint[i] = s.setpoint[i];
+                unrecoverableSum[i + 1] = unrecoverableSum[i];
+                continue;
+            }
+            var blend = (samples.rateSelected[i] || (axisIndex !== 2 && samples.angleLeveling[i])) ? 1 : 0;
+            var Kf = blend ? throwPerRate * fMatch : 0;
+            if (Kf > 0) {
+                setpoint[i] = s.axisF[i] / 1000 / Kf;
+                unrecoverableSum[i + 1] = unrecoverableSum[i];
+            } else {
+                // DAMPED leveling axis (or F = 0): no rate setpoint to recover.
+                setpoint[i] = s.setpoint[i];
+                unrecoverableSum[i + 1] = unrecoverableSum[i] + 1;
+            }
+        }
+        return { setpoint: setpoint, unrecoverableSum: unrecoverableSum };
+    }
+
+    // Pre-DAMPED Wingflight logs: F was the fixed coefficient, rate loop on every axis.
+    var legacyKf = F > 0 ? STEP_RESPONSE_LEGACY_F_TERM_SCALE * F : 0;
+    if (!(legacyKf > 0)) {
+        return fillUnrecoverable();
+    }
+    for (i = 0; i < count; i++) {
+        setpoint[i] = leveling[i] ? s.axisF[i] / 1000 / legacyKf : s.setpoint[i];
+        unrecoverableSum[i + 1] = unrecoverableSum[i];
+    }
+    return { setpoint: setpoint, unrecoverableSum: unrecoverableSum };
 };
 
 // Why a window can't be used, or null. See the file header for each reason.
-StepResponseCalc._windowExclusion = function(samples, axisIndex, start, frameLen, recovered) {
+StepResponseCalc._windowExclusion = function(samples, start, frameLen, effective) {
     var end = start + frameLen;
     if (samples.notFlyingSum[end] - samples.notFlyingSum[start] > 0) return 'notFlying';
     if (samples.bypassSum[end] - samples.bypassSum[start] > 0) return 'bypass';
-    if (!recovered && samples.levelingSum[end] - samples.levelingSum[start] > 0) return 'leveling';
+    if (effective.unrecoverableSum[end] - effective.unrecoverableSum[start] > 0) return 'leveling';
+    if (samples.dampedSum[end] - samples.dampedSum[start] > 0) return 'damped';
     return null;
 };
 
@@ -362,7 +469,7 @@ StepResponseCalc._emptyResult = function(timeAxis, responseLenSamples, excluded)
         windowCount: 0,
         valid: false,
         coherence: null,
-        excluded: excluded || { notFlying: 0, bypass: 0, leveling: 0, snap: 0 },
+        excluded: excluded || { notFlying: 0, bypass: 0, leveling: 0, damped: 0, snap: 0 },
     };
 };
 
@@ -394,7 +501,7 @@ StepResponseCalc._calculateAxis = function(axisIndex, samples) {
     }
 
     var effective = this._effectiveSetpoint(axisIndex, samples);
-    var excluded = { notFlying: 0, bypass: 0, leveling: 0, snap: 0 };
+    var excluded = { notFlying: 0, bypass: 0, leveling: 0, damped: 0, snap: 0 };
 
     // Cross- and auto-spectra summed over kept windows, for the coherence estimate
     var bandLo = Math.ceil(STEP_RESPONSE_COHERENCE_BAND[0] * frameLen / this._blackBoxRate);
@@ -428,7 +535,7 @@ StepResponseCalc._calculateAxis = function(axisIndex, samples) {
         }
 
         // Skip windows that don't measure the rate loop, counting why
-        var reason = this._windowExclusion(samples, axisIndex, start, frameLen, effective.recovered);
+        var reason = this._windowExclusion(samples, start, frameLen, effective);
         if (!reason && this._isSnapOrSaturated(setpointWindow, gyroWindow, axisSamples.mixer, start, frameLen)) {
             reason = 'snap';
         }

@@ -307,8 +307,9 @@ function HeaderDialog(dialog, onSave) {
 
         // Effective gains at centre stick for each loop, from the Wingflight master_gain,
         // gain_curve and gain_curve_N headers. Matches flight/pid.c and flight/tv_pid.c:
-        // the main loop's master gain scales P, I and D, the thrust vector loop's scales
-        // P, I, D and F; B is never scaled by it.
+        // the main loop's master gain scales P, I and D (F is the RATE feedforward match
+        // in percent, not a coefficient), the thrust vector loop's scales P, I, D and F;
+        // B is never scaled by it.
         function renderGainScaling(sysConfig) {
             var loops = [
                 { label: '', pids: ['rollPID', 'pitchPID', 'yawPID'], master: sysConfig.master_gain,
@@ -343,6 +344,52 @@ function HeaderDialog(dialog, onSave) {
 
             $('.gain_scaling table tbody').empty().append(elem);
             $('.gain_scaling').toggle(elem !== '');
+        }
+
+        function baseModeFlapChannelLabel(value) {
+            if (value === 0) return 'Auto';
+            if (value === 255) return 'None';
+            return value == null ? '-' : 'CH ' + value;
+        }
+
+        // Wingflight DAMPED/RATE base mode, throws and per-axis stick feel, from the
+        // base_mode, throw, throw_expo, gyro_authority and iterm_stick_limit headers.
+        function renderBaseMode(sysConfig) {
+            var base = sysConfig.base_mode;
+            var hasBase = Array.isArray(base) && base.length >= 4 && base[0] != null;
+            var throws = sysConfig.stick_throw;
+            var expo = sysConfig.throw_expo;
+            var authority = sysConfig.gyro_authority;
+            var stickLimit = sysConfig.iterm_stick_limit;
+            var hasAxes = [throws, expo, authority, stickLimit].some(function(a) {
+                return Array.isArray(a) && a[0] != null;
+            });
+            var settings = '';
+            if (hasBase) {
+                settings += '<tr><td>Rate by default</td><td>' + (base[0] ? 'On' : 'Off') + '</td>' +
+                    '<td>Flap channel</td><td>' + baseModeFlapChannelLabel(base[1]) + '</td></tr>';
+                settings += '<tr><td>Flaps retracted</td><td>' + base[2] + '%</td>' +
+                    '<td>Flap threshold</td><td>' + base[3] + '%</td></tr>';
+            }
+            $('.base_mode_settings tbody').empty().append(settings);
+            $('.base_mode_settings').toggle(hasBase);
+
+            var axes = ['Roll', 'Pitch', 'Yaw'];
+            var rows = '';
+            if (hasAxes) {
+                axes.forEach(function(axisName, axis) {
+                    var throwValue = throws && throws[axis] != null ? throws[axis] + '%' : '-';
+                    var expoValue = expo && expo[axis] != null ? expo[axis] + '%' : '-';
+                    var authorityValue = authority && authority[axis] != null ? authority[axis] + '%' : '-';
+                    var limitValue = stickLimit && stickLimit[axis] != null
+                        ? (stickLimit[axis] ? stickLimit[axis] + '%' : 'Off') : '-';
+                    rows += '<tr><td>' + axisName + '</td><td>' + throwValue + '</td><td>' + expoValue + '</td>' +
+                        '<td>' + authorityValue + '</td><td>' + limitValue + '</td></tr>';
+                });
+            }
+            $('.base_mode_axes tbody').empty().append(rows);
+            $('.base_mode_axes').toggle(hasAxes);
+            $('.base_mode').toggle(hasBase || hasAxes);
         }
 
         function _isFeatureEnabled(name, list, value) {
@@ -774,6 +821,7 @@ function HeaderDialog(dialog, onSave) {
         populatePID('tvPitchPID'                    , sysConfig.tvPitchPID);
         populatePID('tvYawPID'                      , sysConfig.tvYawPID);
         renderGainScaling(sysConfig);
+        renderBaseMode(sysConfig);
 
         // Removed since GPS Rescue
         if (semver.lt(sysConfig.firmwareVersion, "3.4.0")) {

@@ -450,6 +450,42 @@ GraphConfig.load = function(config) {
                             outputRange: 1.0
                         };
                     case 'SETPOINT':
+                        if (sysConfig.firmwareType === FIRMWARE_TYPE_WINGFLIGHT) {
+                            switch (fieldName) {
+                                case 'debug[0]': // RC deflection
+                                case 'debug[1]': // after smoothing
+                                case 'debug[2]': // yaw after dynamic range
+                                case 'debug[3]': // after response
+                                    return {
+                                        offset: 0,
+                                        power: 1,
+                                        inputRange: 1000, // ±100%
+                                        outputRange: 1.0
+                                    };
+                                case 'debug[4]': // after boost, deflection (not x1000)
+                                    return {
+                                        offset: 0,
+                                        power: 1,
+                                        inputRange: 1,
+                                        outputRange: 1.0
+                                    };
+                                case 'debug[5]': // max rate, deg/s
+                                case 'debug[6]': // throw setpoint, deg/s
+                                    return {
+                                        offset: 0,
+                                        power: 0.25,
+                                        inputRange: maxDegreesSecond(gyroScaleMargin),
+                                        outputRange: 1.0
+                                    };
+                                case 'debug[7]': // final setpoint, deg/s x1000
+                                    return {
+                                        offset: 0,
+                                        power: 0.25,
+                                        inputRange: maxDegreesSecond(gyroScaleMargin) * 1000,
+                                        outputRange: 1.0
+                                    };
+                            }
+                        }
                         switch (fieldName) {
                             case 'debug[0]':
                             case 'debug[1]':
@@ -548,6 +584,18 @@ GraphConfig.load = function(config) {
                         }
                         break;
                     case 'ITERM_RELAX':
+                        if (sysConfig.firmwareType === FIRMWARE_TYPE_WINGFLIGHT) {
+                            switch (fieldName) {
+                                case 'debug[6]': // I-term stick limit factor x1000
+                                case 'debug[7]': // base mode P weight x1000
+                                    return {
+                                        offset: 0,
+                                        power: 1,
+                                        inputRange: 1000, // 0..100%
+                                        outputRange: 1.0
+                                    };
+                            }
+                        }
                         switch (fieldName) {
                             case 'debug[2]': // roll I relaxed error
                             case 'debug[3]': // roll absolute control axis error
