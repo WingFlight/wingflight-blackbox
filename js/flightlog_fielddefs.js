@@ -962,6 +962,7 @@ var
         "SNAP_RELAX",
         "PROP_HANG",
         "FBUS",
+        "DAMPED_LOCK",
     ]),
 
     SUPER_EXPO_YAW = makeReadOnly([
