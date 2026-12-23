@@ -963,6 +963,7 @@ var
         "PROP_HANG",
         "FBUS",
         "DAMPED_LOCK",
+        "REVERSE_FLIGHT",
     ]),
 
     SUPER_EXPO_YAW = makeReadOnly([

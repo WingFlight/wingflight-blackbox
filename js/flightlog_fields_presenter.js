@@ -765,6 +765,18 @@ function FlightLogFieldPresenter() {
             'debug[4]':'Lock flags',
             'debug[5]':'Lock strength',
         },
+        // Wingflight bidirectional (4D) throttle: which way the thrust and the aircraft go
+        'REVERSE_FLIGHT' : {
+            'debug[all]':'Reverse Flight',
+            'debug[0]':'Measured Body Speed',
+            'debug[1]':'Motor Command',
+            'debug[2]':'Thrust Estimate',
+            'debug[3]':'Speed Estimate',
+            'debug[4]':'Gimbal Gyro Factor',
+            'debug[5]':'Surface Gyro Factor',
+            'debug[6]':'Motor Direction',
+            'debug[7]':'State',
+        },
         'PROP_HANG' : {
             'debug[all]':'Prop-Hang Relax',
             'debug[0]':'Roll I Relax',
@@ -1629,6 +1641,22 @@ function FlightLogFieldPresenter() {
                             return FlightLogFieldPresenter.presentFlags(value, ['Clamped', 'Saturated', 'Ground']);
                         case 'debug[5]':
                             return value + "%";
+                    }
+                    break;
+                case 'REVERSE_FLIGHT':
+                    switch (fieldName) {
+                        case 'debug[0]': // cm/s, 0 when not measured
+                            return (value / 100).toFixed(1) + " m/s";
+                        case 'debug[1]': // signed x1000, negative = reverse
+                        case 'debug[2]':
+                        case 'debug[3]':
+                        case 'debug[4]':
+                        case 'debug[5]':
+                            return (value / 10).toFixed(1) + "%";
+                        case 'debug[6]':
+                            return value < 0 ? 'Reverse' : 'Forward';
+                        case 'debug[7]': // reverseFlightState_e
+                            return ['Off', 'Disarmed', 'Ground', 'Motor stopped', 'Forward', 'Handover', 'Reverse'][value] ?? String(value);
                     }
                     break;
                 case 'PROP_HANG':
