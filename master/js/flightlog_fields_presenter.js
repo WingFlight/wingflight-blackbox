@@ -6,6 +6,25 @@ function FlightLogFieldPresenter() {
 (function() {
     const FRIENDLY_FIELD_NAMES = {
 
+        'lockU[all]': 'Lock surface',
+        'lockU[0]': 'Lock surface [roll]',
+        'lockU[1]': 'Lock surface [pitch]',
+        'lockU[2]': 'Lock surface [yaw]',
+        'lockErr[all]': 'Lock error',
+        'lockErr[0]': 'Lock error [roll]',
+        'lockErr[1]': 'Lock error [pitch]',
+        'lockErr[2]': 'Lock error [yaw]',
+        'lockAuth[all]': 'Lock authority',
+        'lockAuth[0]': 'Lock authority [roll]',
+        'lockAuth[1]': 'Lock authority [pitch]',
+        'lockAuth[2]': 'Lock authority [yaw]',
+        'lockK[all]': 'Lock release rate',
+        'lockK[0]': 'Lock release rate [roll]',
+        'lockK[1]': 'Lock release rate [pitch]',
+        'lockK[2]': 'Lock release rate [yaw]',
+        'lockFlags': 'Lock flags',
+        'lockStr': 'Lock strength',
+
         'axisP[all]': 'PID P',
         'axisP[0]': 'PID P [roll]',
         'axisP[1]': 'PID P [pitch]',
@@ -737,6 +756,15 @@ function FlightLogFieldPresenter() {
             'debug[5]':'Yaw Stick',
         },
         // Wingflight prop-hang relax: roll I held back in a prop hang so the prop torque can roll the airframe
+        'DAMPED_LOCK' : {
+            'debug[all]':'DAMPED lock',
+            'debug[0]':'Lock surface',
+            'debug[1]':'Lock error',
+            'debug[2]':'Lock authority',
+            'debug[3]':'Lock release rate',
+            'debug[4]':'Lock flags',
+            'debug[5]':'Lock strength',
+        },
         'PROP_HANG' : {
             'debug[all]':'Prop-Hang Relax',
             'debug[0]':'Roll I Relax',
@@ -981,6 +1009,27 @@ function FlightLogFieldPresenter() {
                 return (value * 0.024).toFixed(1) + "°";
             case 'mixer[3]':
                 return (value / 10).toFixed(1) + '%';
+
+            case 'lockFlags':
+                return FlightLogFieldPresenter.presentFlags(value, [
+                    'Clamped', 'Roll saturated', 'Pitch saturated', 'Yaw saturated', 'Ground', 'Holding'
+                ]);
+            case 'lockErr[0]':
+            case 'lockErr[1]':
+            case 'lockErr[2]':
+                return (value / 10).toFixed(1) + "\u00b0";
+            case 'lockK[0]':
+            case 'lockK[1]':
+            case 'lockK[2]':
+                return (value / 100).toFixed(2) + " /s";
+            case 'lockStr':
+            case 'lockAuth[0]':
+            case 'lockAuth[1]':
+            case 'lockAuth[2]':
+            case 'lockU[0]':
+            case 'lockU[1]':
+            case 'lockU[2]':
+                return (value / 10).toFixed(1) + "%";
 
             case 'axisP[0]':
             case 'axisP[1]':
@@ -1565,6 +1614,21 @@ function FlightLogFieldPresenter() {
                             return value ? 'Active' : 'Off';
                         case 'debug[2]': // time between the first and last stick crossing
                             return value.toFixed(0) + " ms";
+                    }
+                    break;
+                case 'DAMPED_LOCK':
+                    switch (fieldName) {
+                        case 'debug[0]':
+                        case 'debug[2]':
+                            return (value / 10).toFixed(1) + "%";
+                        case 'debug[1]':
+                            return (value / 10).toFixed(1) + "\u00b0";
+                        case 'debug[3]':
+                            return (value / 100).toFixed(2) + " /s";
+                        case 'debug[4]':
+                            return FlightLogFieldPresenter.presentFlags(value, ['Clamped', 'Saturated', 'Ground']);
+                        case 'debug[5]':
+                            return value + "%";
                     }
                     break;
                 case 'PROP_HANG':
