@@ -1,3 +1,9 @@
+# 0.0.47
+
+Support logs from the 0.0.47 firmware: show the throws, gyro authority and I-term stick limit settings, the simplified rates, and the RATE and TRIM CAPTURE modes. Older logs still open.
+Adapt the step response and flight analysis to DAMPED and RATE, and to the F gain as a feedforward match.
+Add the DAMPED lock log fields, and the DAMPED_LOCK and REVERSE_FLIGHT debug modes.
+
 # 0.0.46
 
 Version bump for release alignment; no blackbox-relevant changes this cycle.
