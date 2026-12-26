@@ -187,13 +187,6 @@
       "path": "./snapshot/0.0.11/"
     },
     {
-      "type": "branch",
-      "name": "feature-4d-labels",
-      "path": "./feature-4d-labels/",
-      "branch": "feature/4d-labels",
-      "date": "2026-12-23T23:14:10Z"
-    },
-    {
       "type": "pr",
       "name": "35",
       "path": "./pr/35/",
