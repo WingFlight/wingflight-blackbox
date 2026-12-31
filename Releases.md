@@ -1,3 +1,7 @@
+# 0.0.48
+
+Version bump for release alignment; no blackbox-relevant changes this cycle.
+
 # 0.0.47
 
 Support logs from the 0.0.47 firmware: show the throws, gyro authority and I-term stick limit settings, the simplified rates, and the RATE and TRIM CAPTURE modes. Older logs still open.
